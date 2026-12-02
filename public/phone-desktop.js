@@ -20,7 +20,7 @@ export function setupPhone({ api, token, notice, refresh }) {
     state = value;
     const labels = { off: 'Spento', starting: 'Avvio', ready: 'Pronto', error: 'Errore' };
     $('phone-status').textContent = `${labels[state.status]}${state.error ? ': ' + state.error : ''}`;
-    $('phone-host').textContent = state.hostReady ? 'Whisper pronto sul PC. Mantieni aperta questa scheda.' : 'Motore PC non attivo. Avvia l’accesso telefono per caricare Whisper.';
+    $('phone-host').textContent = state.hostReady ? 'Modello vocale pronto sul PC. Mantieni aperta questa scheda.' : 'Motore PC non attivo. Avvia l’accesso telefono per caricare il modello vocale.';
     $('phone-url').textContent = state.origin || 'Nessun indirizzo attivo';
     const select = $('phone-interface'), previous = select.value;
     select.replaceChildren(...state.interfaces.map(n => new Option(`${n.name} · ${n.address}`, n.address)));
@@ -54,11 +54,11 @@ export function setupPhone({ api, token, notice, refresh }) {
   }
   async function prepare() {
     if (ready) return;
-    if (preparing) throw new Error('Caricamento Whisper in corso. Attendi.');
-    preparing = true; $('phone-start').disabled = true; $('phone-status').textContent = 'Avvio · caricamento Whisper sul PC…';
+    if (preparing) throw new Error('Caricamento modello vocale in corso. Attendi.');
+    preparing = true; $('phone-start').disabled = true; $('phone-status').textContent = 'Avvio · caricamento modello vocale sul PC…';
     try {
       const desktop = await api('state'), model = desktop.models.find(m => m.id === desktop.settings.selectedModel);
-      if (!desktop.runtime || !model?.installed) throw new Error('Installa il runtime e un modello Whisper in Modelli AI, poi avvia l’accesso telefono.');
+      if (!desktop.runtime || !model?.installed) throw new Error('Installa il runtime e un modello vocale in Modelli AI, poi avvia l’accesso telefono.');
       await infer({ model, preload: true });
       await api('phone/heartbeat', { host }); ready = true; enabled = true;
     } catch (e) { dispose(); throw e; }
@@ -114,7 +114,7 @@ export function setupPhone({ api, token, notice, refresh }) {
   let polling = false;
   setInterval(async () => { if (polling || preparing) return; polling = true; try { render(await api('phone/state')); } catch { $('phone-status').textContent = 'Errore · Server PC non raggiungibile'; } finally { polling = false; } }, 5000);
   api('phone/state').then(render).catch(e => notice(e.message));
-  // Warm installed Whisper on PC startup; installation itself always remains explicit.
+  // Warm installed modello vocale on PC startup; installation itself always remains explicit.
   prepare().catch(e => { $('phone-host').textContent = e.message; });
   window.addEventListener('beforeunload', e => { if (state?.status === 'ready') { e.preventDefault(); e.returnValue = ''; } });
 }

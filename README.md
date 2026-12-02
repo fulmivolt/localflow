@@ -20,27 +20,54 @@ Dettatura vocale open source, eseguita sul tuo computer dal codice sorgente. Mod
 
 Su Windows, se PowerShell blocca `npm.ps1`, usa `npm.cmd ci --ignore-scripts`, `npm.cmd run setup` e `npm.cmd start`: non occorre cambiare la politica degli script. Le dipendenze npm per QR e certificati sono JavaScript, senza compilazione o dipendenze native. Sono necessarie solo sul PC.
 
-Il setup scarica circa 23 MB di JavaScript e WebAssembly, verifica le impronte fissate nel sorgente e li conserva in `vendor/`. Whisper Tiny richiede circa 45 MB aggiuntivi. Internet serve per questi download iniziali; dopo, con **Regole locali** o un modello locale, la dettatura funziona offline. Tieni il terminale aperto e usa **Ctrl+C** per arrestare il server. Chiudere la scheda non arresta il server.
+Il setup scarica circa 40 MB di JavaScript e WebAssembly, verifica le impronte fissate in `lib/runtime-files.json` e li conserva in `vendor/`. Whisper Tiny richiede circa 45 MB aggiuntivi. Internet serve per questi download iniziali; dopo, con **Regole locali** o un modello locale, la dettatura funziona offline. Tieni il terminale aperto e usa **Ctrl+C** per arrestare il server. Chiudere la scheda non arresta il server.
+
+**Aggiornamento da una versione precedente:** arresta LocalFlow, esegui nuovamente `npm run setup`, riavvia con `npm start` e ricarica la scheda. Il nuovo runtime è necessario per i modelli aggiunti. I modelli già installati rimangono sul PC; il setup non scarica pesi e non modifica la cronologia.
 
 ## Funzioni
 
 - Registrazione desktop dal microfono scelto, fino a 2 minuti; avvio/arresto anche con `Ctrl+Shift+Spazio` mentre la pagina è attiva.
 - Importazione desktop di file audio supportati dal browser, fino a 30 MB e 2 minuti; il percorso telefono supporta 50 minuti.
-- Whisper Tiny e Base multilingue, eseguiti localmente in WebAssembly.
+- Catalogo di trascrizione locale: Whisper Tiny, Base, Small e Large v3 Turbo; NVIDIA Parakeet TDT v3, Orukeet e Cohere Transcribe.
 - Dizionario di sostituzioni con confini di parola e importazione/esportazione JSON.
 - Snippet richiamabili pronunciando l'intera frase di attivazione.
 - Pulizia conservativa degli intercalari, senza inviare testo online.
 - Cronologia locale modificabile e disattivabile; ricerca ed esportazione delle ultime 250 voci visualizzate.
 - Blocco note con salvataggio, esportazione, riscrittura e annullamento dell'ultima riscrittura.
-- SmolLM2 135M locale facoltativo per elaborazione del testo; OpenAI e Claude facoltativi con la propria chiave API.
+- Riassunti e riscrittura locali con Qwen 3.5 2B/4B, Gemma 3 1B/4B e SmolLM2 135M; OpenAI e Claude facoltativi, solo per le azioni AI del Blocco note, con la propria chiave API.
 - Download esplicito, annullamento, controllo dell'integrità ed eliminazione dei modelli.
 - Accesso telefono opzionale HTTPS su LAN: QR monouso valido 5 minuti, sessioni revocabili, coda locale, audio fino a 50 minuti / 30 MB e interfaccia mobile italiano/inglese.
+
+## Catalogo locale e lingua della trascrizione
+
+In **Modelli AI** ci sono due cataloghi. Premi **Installa** per scaricare sul PC soltanto i modelli che vuoi usare; non occorre installarli tutti. **Usa per trascrizione** sceglie il motore vocale. **Usa per riassunti** sceglie separatamente il modello di testo e attiva il provider locale: nel **Blocco note**, scegli Riassumi e premi **Applica AI**. Puoi cambiare il modello di testo anche nelle impostazioni.
+
+| Trascrizione | Download indicativo | Esecuzione sul PC | Lingua |
+| --- | --- | --- | --- |
+| OpenAI Whisper Tiny / Base / Small / Large v3 Turbo | 45 MB / 80 MB / 250 MB / 1,1 GB | WebAssembly | Rilevamento automatico oppure lingua selezionata |
+| NVIDIA Parakeet TDT v3 0.6B | 671 MB | WebAssembly | Automatica, 25 lingue incluso italiano |
+| Orukeet 0.6B | 672 MB | WebAssembly | Automatica, 25 lingue incluso italiano |
+| Cohere Transcribe 2B | 2,13 GB | WebGPU | 14 lingue; selezione esplicita obbligatoria |
+
+Whisper è il modello open source eseguito localmente: **non usa le API OpenAI**. Anche Cohere Transcribe usa pesi locali, senza API Cohere o account. Parakeet e Orukeet riconoscono automaticamente la lingua, anche quando la selezione dell'interfaccia è esplicita. Cohere non dispone del rilevamento automatico: scegli **Italiano** per una registrazione italiana e **English** per una inglese, anche sul telefono. L'app blocca l'invio con “Automatica” quando Cohere è selezionato.
+
+**La dettatura trascrive nella lingua parlata, senza traduzione automatica.** Whisper usa sempre il task `transcribe`. Restano attive le eventuali regole locali, il dizionario e gli snippet configurati; nessun modello generativo o provider cloud riscrive automaticamente la dettatura. Riassunti, riscritture e traduzioni richiedono un'azione esplicita nel Blocco note.
+
+| Riassunti e riscrittura | Download indicativo | Esecuzione sul PC |
+| --- | --- | --- |
+| SmolLM2 135M | 186 MB | WebAssembly; qualità limitata, soprattutto inglese |
+| Qwen 3.5 2B / 4B | 1,6 GB / 3,13 GB | WebGPU |
+| Gemma 3 1B / 4B | 880 MB / 3,21 GB | WebAssembly / WebGPU |
+
+Per Qwen e Gemma 4B viene scaricata solo la componente testuale, senza encoder visivo. Le schede riportano licenze e memoria indicativa; Gemma è soggetto ai [termini Gemma](https://ai.google.dev/gemma/terms). WebGPU richiede un browser e una GPU compatibili **sul PC**. Se manca, scegli un modello WebAssembly; il telefono non esegue mai inferenza. Dimensioni e RAM sono indicative: i modelli grandi possono richiedere diversi GB aggiuntivi durante caricamento e generazione. I nuovi modelli sono integrati nel catalogo, ma non sono stati tutti scaricati ed eseguiti su hardware reale; vedi `VALIDATION.md`.
+
+Revisioni, file ONNX e relativi shard sono fissati nel catalogo. Il download verifica dimensione e checksum; l'inferenza carica soltanto file installati dal server locale, con i download remoti del runtime disabilitati. Nessun peso è incluso nel repository.
 
 ## PC host + telefono client tramite QR
 
 Il PC può usare Windows, macOS o Linux con Node.js 24 e un browser aggiornato (Chrome/Edge consigliati per il motore PC). Android e iPhone usano soltanto il browser: nessuna app, GPU, modello, account o chiave API sul telefono. Internet serve **solo sul PC** per installare inizialmente dipendenze, runtime e modelli; con questi già installati, il flusso telefono funziona senza Internet e non ha costi di API.
 
-1. Avvia `npm start` sul PC e apri `http://127.0.0.1:4318`. Installa/seleziona Whisper in **Modelli AI** se necessario. La scheda carica il modello già installato senza avviare download automatici.
+1. Avvia `npm start` sul PC e apri `http://127.0.0.1:4318`. Installa/seleziona un modello vocale in **Modelli AI** se necessario. La scheda carica il modello già installato senza avviare download automatici.
 2. Collega telefono e PC alla stessa rete Wi-Fi (il PC può anche essere collegato via Ethernet alla stessa sottorete). Apri **Telefono** nella barra laterale.
 3. Al primo uso, trasferisci e considera attendibile il certificato pubblico come descritto sotto.
 4. Seleziona l'interfaccia Wi-Fi/LAN corretta e premi **Avvia accesso telefono**. L'indirizzo mostrato sarà per esempio `https://192.168.1.25:4319`. La porta desktop resta `4318` su loopback; HTTPS telefono usa una porta distinta, `4319`.
@@ -48,7 +75,7 @@ Il PC può usare Windows, macOS o Linux con Node.js 24 e un browser aggiornato (
 6. Premi **Registra**, consenti il microfono, parla e premi **Ferma**. Puoi anche usare **Carica audio**. Il telefono mostra invio locale, posizione in coda, verifica, trascrizione sul PC e risultato; puoi copiarlo, condividerlo esplicitamente o iniziare una nuova registrazione.
 7. **Disconnetti** revoca un telefono e annulla il suo lavoro; **Disconnetti tutti** revoca tutte le sessioni. **Arresta accesso telefono** chiude il listener HTTPS e cancella QR, sessioni e audio in attesa.
 
-**Il PC deve restare acceso e la scheda LocalFlow deve rimanere aperta.** Il motore esistente è Transformers.js/Whisper WebAssembly nel browser del PC, non un processo nativo Node. Node.js gestisce rete, HTTPS, autorizzazioni, coda e persistenza del testo. La scheda PC decodifica l'audio, riutilizza `public/audio.js` per il ricampionamento e `public/inference.js` per Whisper. Non è una modalità headless: chiudere/sospendere il browser PC interrompe l'elaborazione. La scheda host invia heartbeat; dopo circa 20 secondi senza heartbeat i lavori attivi falliscono con un messaggio recuperabile. Un'altra scheda può prendere il ruolo host soltanto dopo la scadenza del precedente.
+**Il PC deve restare acceso e la scheda LocalFlow deve rimanere aperta.** Il motore esistente è Transformers.js o parakeet.js con WebAssembly/WebGPU nel browser del PC, non un processo nativo Node. Node.js gestisce rete, HTTPS, autorizzazioni, coda e persistenza del testo. La scheda PC decodifica l'audio, riutilizza `public/audio.js` per il ricampionamento e `public/inference.js` per il modello vocale selezionato. Non è una modalità headless: chiudere/sospendere il browser PC interrompe l'elaborazione. La scheda host invia heartbeat; dopo circa 20 secondi senza heartbeat i lavori attivi falliscono con un messaggio recuperabile. Un'altra scheda può prendere il ruolo host soltanto dopo la scadenza del precedente.
 
 Il percorso telefono applica dizionario, snippet e pulizia locale sul PC; **non chiama mai OpenAI, Claude o altri provider cloud**, anche se sono selezionati nelle impostazioni desktop. L'eventuale modello locale di riscrittura desktop resta una funzione desktop. Il telefono riceve solo il proprio risultato, non gli archivi di dizionario/snippet, modelli, note, cronologia o impostazioni. Il pulsante **Condividi** apre la condivisione di sistema del testo soltanto su tua richiesta: scegli tu la destinazione.
 

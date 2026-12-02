@@ -34,6 +34,7 @@ async function request(service, path, { method = 'GET', bytes = Buffer.alloc(0),
   req.headers = { host:new URL(service.origin).host, ...(method === 'POST' ? { origin:service.origin, 'content-type':'application/json' } : {}),
     ...(session ? { cookie:`__Host-localflow=${session.token}` } : {}), ...headers };
   const chunks = []; const res = new Writable({ write(chunk, encoding, next) { chunks.push(Buffer.from(chunk)); next(); } });
+  res.statusCode = 200;
   res.headers = {}; res.setHeader = (key, value) => { res.headers[key.toLowerCase()] = value; };
   res.writeHead = (code, h = {}) => { res.statusCode = code; res.headersSent = true; for (const [k, v] of Object.entries(h)) res.setHeader(k, v); };
   await service.handle(req, res);
@@ -70,6 +71,44 @@ test('Private IPv4 only, selected subnet, Host and Origin gates reject public an
   }
   assert.equal((await request(service, '/phone/cancel', { method:'POST', session:s, headers:{ origin:'' } })).status, 403);
 });
+test('QR entry allows external top-level navigation without consuming the token or creating a session', async t => {
+  const { service } = fixture(t);
+  await service.newPairing(); const token = service.pairing.token;
+  for (const site of ['cross-site', 'same-site', 'none']) {
+    for (const origin of [undefined, 'null', 'https://scanner.example']) {
+      const r = await request(service, '/', { headers:{ 'sec-fetch-site':site, 'sec-fetch-mode':'navigate', 'sec-fetch-dest':'document', ...(origin ? { origin } : {}) } });
+      assert.equal(r.status, 200);
+      assert.equal(r.headers['content-type'], 'text/html; charset=utf-8');
+      assert.match(r.raw, /src="\/mobile.js"/);
+      assert.equal(r.headers['set-cookie'], undefined);
+      assert.ok(!r.raw.includes(token));
+    }
+  }
+  assert.equal(service.pairing.token, token);
+  assert.equal(service.sessions.size, 0);
+  const paired = await request(service, '/phone/pair', { method:'POST', headers:{ 'sec-fetch-site':'same-origin' }, bytes:Buffer.from(JSON.stringify({ token, name:'Phone' })) });
+  assert.equal(paired.status, 200);
+});
+test('QR navigation exception cannot bypass LAN, Host, API Origin or subresource protections', async t => {
+  const { service, pair } = fixture(t); const s = await pair();
+  const navigation = { 'sec-fetch-site':'cross-site', 'sec-fetch-mode':'navigate', 'sec-fetch-dest':'document' };
+  for (const path of ['/phone/state', '/phone/events', '/api/state', '/mobile.js', '/mobile.css']) {
+    assert.equal((await request(service, path, { session:s, headers:navigation })).status, 403, path);
+  }
+  for (const headers of [
+    { ...navigation, host:'evil.example' },
+    { ...navigation, 'sec-fetch-dest':'iframe' },
+    { ...navigation, 'sec-fetch-mode':'cors', 'sec-fetch-dest':'empty' },
+    { 'sec-fetch-site':'cross-site' },
+  ]) assert.equal((await request(service, '/', { headers })).status, 403);
+  assert.equal((await request(service, '/', { ip:'8.8.8.8', headers:navigation })).status, 403);
+  await service.newPairing(); const token = service.pairing.token;
+  for (const path of ['/phone/pair', '/phone/audio', '/phone/cancel', '/']) {
+    assert.equal((await request(service, path, { method:'POST', session:s, headers:{ ...navigation, origin:'https://scanner.example' }, bytes:Buffer.from(JSON.stringify({ token })) })).status, 403);
+  }
+  assert.equal(service.pairing.token, token);
+  assert.equal(service.sessions.size, 1);
+});
 test('Unpaired devices are rejected; paired phones cannot access admin, models, data, runtime or filesystem', async t => {
   const { service, pair } = fixture(t);
   for (const path of ['/phone/state', '/phone/events', '/phone/audio', '/api/state']) assert.equal((await request(service, path)).status, 401);
@@ -83,7 +122,7 @@ test('Pairing sets a secure HTTP-only separate cookie and exposes no desktop sec
   const { service } = fixture(t); await service.newPairing(); const token = service.pairing.token;
   const r = await request(service, '/phone/pair', { method:'POST', bytes:Buffer.from(JSON.stringify({ token, name:'My phone' })) });
   assert.equal(r.status, 200); assert.match(r.headers['set-cookie'], /HttpOnly; Secure; SameSite=Strict/);
-  assert.ok(!r.raw.includes(token)); assert.deepEqual(Object.keys(r.data).sort(), ['computer', 'hostReady', 'job']);
+  assert.ok(!r.raw.includes(token)); assert.deepEqual(Object.keys(r.data).sort(), ['computer', 'hostReady', 'job', 'languageRequired']);
   assert.equal((await request(service, '/phone/pair', { method:'POST', bytes:Buffer.from(JSON.stringify({ token })) })).status, 401);
 });
 test('Upload rejects size, unsupported MIME, forged file signatures and concurrent device work', async t => {
@@ -105,6 +144,16 @@ test('Only PC decoder can validate actual duration before inference/result, boun
   assert.throws(() => service.validated(job.id, 'phone', 1), { status:409 });
   service.validated(job.id, 'host', 3000); assert.equal(s.job.bytes, null); assert.equal(s.job.status, 'transcribing');
   service.finish(job.id, 'host', 'valid'); assert.equal(s.job.text, 'valid');
+});
+
+test('Cohere phones must select a language before upload enters the queue',async t=>{
+  const {service,pair}=fixture(t,{getModel:()=>({id:'cohere-transcribe',family:'cohere',requiresLanguage:true,languages:['it','en']})});
+  const s=await pair();assert.equal(service.snapshot(s).languageRequired,true);
+  const options={method:'POST',session:s,bytes:wav(),headers:{'content-type':'audio/wav'}};
+  const rejected=await request(service,'/phone/audio?language=auto',options);
+  assert.equal(rejected.status,400);assert.match(rejected.data.error,/richiede la lingua/);assert.equal(service.queue.length,0);
+  assert.equal((await request(service,'/phone/audio?language=it',options)).status,202);
+  assert.equal(service.claim('host').language,'it');
 });
 test('Multiple devices use FIFO with queue position; one active transcription globally', async t => {
   const { service, pair } = fixture(t); const a = await pair('A'), b = await pair('B', '192.168.1.41');

@@ -10,14 +10,19 @@ history.replaceState(null, '', '/'); // The one-use secret never enters a reques
 let paired = false, serverBusy = false, connected = false, hostReady = false, recording = false, starting = false;
 let recorder, stream, context, analyser, animation, clock, started, chunks = [], size = 0, discarded = false, uploadController, events, lastState;
 let operation = 0, lastResultId;
+let languageRequired=false;
 function message(key) { $('status').textContent = t(key); }
 function controls() {
   $('record').textContent = t(recording ? 'stop' : 'record'); $('record').classList.toggle('recording', recording);
-  $('record').disabled = starting || (!recording && (serverBusy || !!uploadController || !connected || !hostReady));
-  $('audio-file').disabled = recording || starting || serverBusy || !!uploadController || !connected || !hostReady;
+  const languageMissing=languageRequired&&$('language').value==='auto';
+  $('record').disabled = starting || (!recording && (serverBusy || !!uploadController || !connected || !hostReady || languageMissing));
+  $('audio-file').disabled = recording || starting || serverBusy || !!uploadController || !connected || !hostReady || languageMissing;
   $('language').disabled = recording || starting || serverBusy || !!uploadController;
   $('cancel').hidden = !(recording || starting || serverBusy || uploadController);
+  $('language-hint').hidden=!languageRequired;
+  $('language-hint').textContent=locale==='it'?'Il modello sul PC richiede la lingua parlata. Scegli Italiano o English prima di registrare.':'The PC model requires the spoken language. Choose Italiano or English before recording.';
 }
+$('language').onchange=controls;
 function localize() {
   document.documentElement.lang = locale; $('ui-language').value = locale;
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
@@ -47,7 +52,8 @@ function revoke() {
   $('connection').textContent = t('disconnected'); controls();
 }
 function render(data) {
-  lastState = data; connected = true; hostReady = data.hostReady; paired = true;
+  lastState = data; connected = true; hostReady = data.hostReady; paired = true; languageRequired=!!data.languageRequired;
+  $('language').options[0].disabled=languageRequired;
   $('computer').textContent = data.computer; $('dictation').hidden = false; $('pairing').hidden = true;
   $('connection').textContent = t(data.hostReady ? 'connected' : 'hostUnavailable');
   const job = data.job; serverBusy = job && ['queued', 'validating', 'transcribing'].includes(job.status);

@@ -1,0 +1,67 @@
+[
+  {
+    "name": "transformers.min.js",
+    "url": "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.web.min.js",
+    "sha256": "7K8sfc5Ly+iC0exuZ8L1N3IODkcWnl9+YPLAGfupFoI="
+  },
+  {
+    "name": "ort/ort.webgpu.bundle.min.mjs",
+    "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ort.webgpu.bundle.min.mjs",
+    "sha256": "fJOlHpkGskavUFu/v6TlgG6+cKCBqwyg004RgCk/T40="
+  },
+  {
+    "name": "ort/ort-wasm-simd-threaded.asyncify.mjs",
+    "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ort-wasm-simd-threaded.asyncify.mjs",
+    "sha256": "CWa2EFzZNnREmKpg33oiy9R68zdNvGSpq1YcCKceNhE="
+  },
+  {
+    "name": "ort/ort-wasm-simd-threaded.asyncify.wasm",
+    "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ort-wasm-simd-threaded.asyncify.wasm",
+    "sha256": "SYcfWkQJUZeX4SdECGim0ZIzOdkYWQfzAaWyodkK8II="
+  },
+  {
+    "name": "parakeet/parakeet.js",
+    "url": "https://cdn.jsdelivr.net/npm/parakeet.js@1.4.4/src/parakeet.js",
+    "sha256": "dOF1+eTWrbzXdXLLhKunlXDx+AzHbk3rbDTBIoa5tjY="
+  },
+  {
+    "name": "parakeet/backend.js",
+    "url": "https://cdn.jsdelivr.net/npm/parakeet.js@1.4.4/src/backend.js",
+    "sha256": "UzpqcQ63jdrL23F2UbQQ3qgh/qLHc8vnv+tXQ6jOB5s="
+  },
+  {
+    "name": "parakeet/tokenizer.js",
+    "url": "https://cdn.jsdelivr.net/npm/parakeet.js@1.4.4/src/tokenizer.js",
+    "sha256": "8Wa5/VxlvpymPEXfAewFnmdm4fMc+A3/W/oDrDEvWFc="
+  },
+  {
+    "name": "parakeet/preprocessor.js",
+    "url": "https://cdn.jsdelivr.net/npm/parakeet.js@1.4.4/src/preprocessor.js",
+    "sha256": "oNLXtNatGTcnHhWL92Tuzceh6uZ4Thbwyz5fVt1Bmxg="
+  },
+  {
+    "name": "parakeet/mel.js",
+    "url": "https://cdn.jsdelivr.net/npm/parakeet.js@1.4.4/src/mel.js",
+    "sha256": "WhvcvxAluxbXx5L/tIXQ5znzhiqiv0+WsTOZiTNuohE="
+  },
+  {
+    "name": "parakeet/long_audio.js",
+    "url": "https://cdn.jsdelivr.net/npm/parakeet.js@1.4.4/src/long_audio.js",
+    "sha256": "YSOADcXnU1e6w1X5ykonrBTfnYElTKM1bvBWCt+8YEA="
+  },
+  {
+    "name": "parakeet/ort/ort.wasm.min.mjs",
+    "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.1/dist/ort.wasm.min.mjs",
+    "sha256": "w9CxomGMvx7JAzBx3lTW2Z0hSjhMAB3k0GX6QxD4c4Y="
+  },
+  {
+    "name": "parakeet/ort/ort-wasm-simd-threaded.mjs",
+    "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.1/dist/ort-wasm-simd-threaded.mjs",
+    "sha256": "MQFWjZwTHqidTGk/v/Pg0MPcvPG6oJ/YcbhmYqBxvRo="
+  },
+  {
+    "name": "parakeet/ort/ort-wasm-simd-threaded.wasm",
+    "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.1/dist/ort-wasm-simd-threaded.wasm",
+    "sha256": "/QeKOUOKZWYPxsnfjUL8iGtb8pMdbb3Y3FGhexIhSZ8="
+  }
+]

@@ -9,6 +9,7 @@
 <section id="pairing" class="card" hidden><h2 data-i18n="pairTitle">Associa questo telefono</h2><p data-i18n="pairDescription">Il codice vale 5 minuti e si può usare una sola volta.</p><label for="device-name" data-i18n="deviceName">Nome del telefono</label><input id="device-name" maxlength="80" autocomplete="off" placeholder="Il mio telefono"><button id="pair" class="primary" data-i18n="pair">Associa</button></section>
 <section id="dictation" class="card" hidden>
 <label for="language" data-i18n="spokenLanguage">Lingua della registrazione</label><select id="language"><option value="auto" data-i18n="automatic">Automatica</option><option value="it">Italiano</option><option value="en">English</option></select>
+<p id="language-hint" class="hint" hidden></p>
 <button id="record" class="record" data-i18n="record">Registra</button>
 <meter id="level" min="0" max="1" value="0" aria-label="Microphone level"></meter><output id="duration">00:00</output>
 <p id="status" role="status" aria-live="polite" data-i18n="ready">Pronto quando vuoi</p>

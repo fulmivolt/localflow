@@ -1,11 +1,12 @@
 import { Recorder, decodeAudio } from './audio.js';
 import { setupPhone } from './phone-desktop.js';
+import { speechOptions } from './inference-options.js';
 const $=id=>document.getElementById(id);
 const token=document.querySelector('meta[name="localflow-token"]').content;
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state, recorder, worker, inferenceReject, working=false, recording=false, starting=false, canceled=false, recordTimer, downloadTimer, undoText='', noteLoaded=false;
 const names={home:'Dettatura',history:'Cronologia',scratch:'Blocco note',snippets:'Snippet',dictionary:'Dizionario',models:'Modelli AI',settings:'Impostazioni',phone:'Telefono'};
-const providers={rules:'Regole locali',local:'SmolLM2 sul dispositivo',openai:'OpenAI · cloud',anthropic:'Claude · cloud'};
+const providers={rules:'Regole locali',local:'Modello di testo sul PC',openai:'OpenAI · cloud',anthropic:'Claude · cloud'};
 function notice(message,success=false){$('notice').textContent=message;$('notice').hidden=!message;$('notice').className=success?'success':'';}
 async function api(route,body){const response=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:{'X-LocalFlow-Token':token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw new Error(data.error||'Operazione fallita.');return data;}
 function action(id,fn,event='click'){$(id).addEventListener(event,async e=>{try{await fn(e);}catch(error){notice(error.message);}});}
@@ -19,10 +20,11 @@ async function refresh(){
   const speech=state.models.find(m=>m.id===state.settings.selectedModel);
   $('speech-name').textContent=speech.name;
   $('connection').textContent=state.runtime&&speech.installed?'Modello pronto · locale':'Completa installazione';
-  $('provider-name').textContent=providers[state.settings.processingProvider];
+  $('provider-name').textContent=state.settings.processingProvider==='local'?state.models.find(m=>m.id===state.settings.selectedTextModel)?.name:providers[state.settings.processingProvider];
   $('provider-description').textContent=['openai','anthropic'].includes(state.settings.processingProvider)?'Il testo elaborato verrà inviato al provider selezionato.':'Nessun invio di testo a servizi esterni.';
   if(!noteLoaded){$('scratch-text').value=state.scratchpad;noteLoaded=true;}
   const form=$('settings-form');
+  form.elements.namedItem('selectedTextModel').replaceChildren(...state.models.filter(m=>m.category==='text').map(m=>new Option(`${m.name}${m.installed?' · installato':''}`,m.id)));
   for(const [key,value] of Object.entries(state.settings)){const input=form.elements.namedItem(key);if(input){if(input.type==='checkbox')input.checked=value;else input.value=value;}}
   $('key-status').textContent=`OpenAI: ${state.keys.openai?'chiave presente':'nessuna chiave'} · Anthropic: ${state.keys.anthropic?'chiave presente':'nessuna chiave'}`;
   $('runtime-warning').hidden=state.runtime;
@@ -37,7 +39,7 @@ function renderEntries(){
   $('snippet-list').innerHTML=state.snippets.map(s=>`<article class="card list-item"><div class="copy"><h3>${esc(s.name)}</h3><small>Pronuncia: “${esc(s.trigger)}” · ${esc(s.category)}</small><p>${esc(s.content)}</p></div><button data-edit="snippets:${s.id}">Modifica</button><button data-delete="snippets:${s.id}" aria-label="Elimina snippet">×</button></article>`).join('')||'<div class="empty">Aggiungi il primo snippet.</div>';
 }
 function renderModels(){
-  $('model-list').innerHTML=state.models.map(m=>`<article class="card list-item model"><div class="model-icon">${m.category==='speech'?'◉':'✦'}</div><div class="copy"><h3>${esc(m.name)} ${m.installed?'· installato':''}</h3><p>${esc(m.description)}</p><small>${esc(m.size)} download · ${esc(m.ram)} RAM indicativa · ${esc(m.license)}</small></div><div class="buttons">${m.installed?`${m.category==='speech'?`<button data-select="${m.id}">${state.settings.selectedModel===m.id?'Selezionato':'Usa modello'}</button>`:''}<button data-verify="${m.id}">Verifica</button><button data-remove-model="${m.id}" aria-label="Elimina modello">×</button>`:`<button class="primary" data-install="${m.id}">Installa</button>`}</div></article>`).join('');
+  $('model-list').innerHTML=[['speech','Trascrizione','La voce diventa testo nella lingua parlata. Nessuna traduzione automatica.'],['text','Riassunti e riscrittura','Modelli separati dalla dettatura. Usali nel Blocco note con Applica AI.']].map(([category,title,description])=>`<section class="model-category"><h2>${title}</h2><p>${description}</p>${state.models.filter(m=>m.category===category).map(m=>`<article class="card list-item model"><div class="model-icon">${category==='speech'?'◉':'✦'}</div><div class="copy"><h3>${esc(m.name)} ${m.installed?'· installato':''}</h3><p>${esc(m.description)}</p><small>${esc(m.size)} download · ${esc(m.ram)} RAM indicativa · ${esc(m.license)}${m.device==='webgpu'?' · WebGPU sul PC':''}</small>${m.licenseUrl?`<a href="${esc(m.licenseUrl)}" target="_blank" rel="noopener noreferrer">Termini della licenza</a>`:''}</div><div class="buttons">${m.installed?`<button data-select="${m.id}">${(category==='speech'?state.settings.selectedModel:state.settings.selectedTextModel)===m.id?'Selezionato':category==='speech'?'Usa per trascrizione':'Usa per riassunti'}</button><button data-verify="${m.id}">Verifica</button><button data-remove-model="${m.id}" aria-label="Elimina modello">×</button>`:`<button class="primary" data-install="${m.id}">Installa</button>`}</div></article>`).join('')}</section>`).join('');
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b||!state)return;
@@ -46,8 +48,8 @@ document.addEventListener('click',async e=>{
     if(b.dataset.edit){const [table,id]=b.dataset.edit.split(':');const entry=state[table].find(x=>x.id===+id), form=$(table==='snippets'?'snippet-form':'dictionary-form');for(const [k,v]of Object.entries(entry)){const input=form.elements.namedItem(k);if(input){if(input.type==='checkbox')input.checked=!!v;else input.value=v;}}form.scrollIntoView({behavior:'smooth'});}
     if(b.dataset.copy){await navigator.clipboard.writeText(state.history.find(h=>h.id===+b.dataset.copy).processed);notice('Testo copiato.',true);}
     if(b.dataset.editHistory){const h=state.history.find(h=>h.id===+b.dataset.editHistory);const processed=prompt('Modifica trascrizione:',h.processed);if(processed!==null){await api('history/edit',{id:h.id,processed});await refresh();}}
-    if(b.dataset.select){if(working||recording)throw new Error('Termina la registrazione o elaborazione prima di cambiare modello.');await api('settings',{settings:{...state.settings,selectedModel:b.dataset.select}});disposeWorker();await refresh();}
-    if(b.dataset.install){const m=state.models.find(x=>x.id===b.dataset.install);if(confirm(`Scaricare ${m.name} (${m.size}) da Hugging Face?`)){await api('model/install',{id:m.id});pollDownload();}}
+    if(b.dataset.select){if(working||recording)throw new Error('Termina la registrazione o elaborazione prima di cambiare modello.');const m=state.models.find(x=>x.id===b.dataset.select);await api('settings',{settings:{...state.settings,...(m.category==='speech'?{selectedModel:m.id}:{selectedTextModel:m.id,processingProvider:'local'})}});disposeWorker();await refresh();if(m.requiresLanguage)notice('Cohere richiede la lingua parlata: scegli Italiano o English nelle impostazioni e sul telefono.');}
+    if(b.dataset.install){const m=state.models.find(x=>x.id===b.dataset.install);if(confirm(`Scaricare ${m.name} (${m.size}) sul PC da Hugging Face?${m.licenseUrl?' Il modello è soggetto ai termini Gemma indicati nella scheda.':''}`)){await api('model/install',{id:m.id});pollDownload();}}
     if(b.dataset.verify){notice('Verifica integrità…',true);await api('model/verify',{id:b.dataset.verify});notice('Integrità verificata.',true);}
     if(b.dataset.removeModel){if(working||recording)throw new Error('Termina prima l’elaborazione.');if(confirm('Eliminare il modello dal disco?')){disposeWorker();await api('model/delete',{id:b.dataset.removeModel});await refresh();}}
   }catch(error){notice(error.message);}
@@ -77,7 +79,8 @@ async function ai(text,instruction){
   const provider=state.settings.processingProvider;
   if(provider==='rules')return (await api('prepare',{text})).text;
   if(provider==='local'){
-    const model=state.models.find(m=>m.id==='smollm2');if(!model.installed)throw new Error('Installa SmolLM2 dalla libreria modelli.');
+    if(!state.runtime)throw new Error('Aggiorna il runtime sul PC con npm run setup.');
+    const model=state.models.find(m=>m.id===state.settings.selectedTextModel);if(!model?.installed)throw new Error('Installa il modello di testo selezionato dalla sezione Riassunti e riscrittura.');
     return infer({model,text,instruction});
   }
   return (await api('cloud',{text,instruction})).text;
@@ -95,17 +98,14 @@ function displayRecording(){
 async function cancel(){canceled=true;clearTimeout(recordTimer);await recorder?.cancel();recording=false;disposeWorker();$('level').value=0;displayRecording();}
 async function transcribe(audio){
   if(audio.length<8000)throw new Error('Registrazione troppo breve. Parla per almeno mezzo secondo.');
+  if(!state.runtime)throw new Error('Aggiorna il runtime sul PC con npm run setup.');
   working=true;canceled=false;displayRecording();const started=performance.now();
   try{
     const model=state.models.find(m=>m.id===state.settings.selectedModel);
     if(!model.installed)throw new Error('Installa e seleziona un modello vocale.');
     const original=await infer({model,audio,language:state.settings.language});if(canceled)return;
     $('transcript').value=original;
-    let processed=(await api('prepare',{text:original})).text;
-    if(state.settings.cleanup&&state.settings.processingProvider!=='rules'){
-      try{processed=await ai(processed,'Correggi grammatica e punteggiatura. Mantieni il significato e la lingua originale. Restituisci solo il testo corretto.');}
-      catch(e){notice(`Trascrizione conservata. Elaborazione AI non riuscita: ${e.message}`);}
-    }
+    const processed=(await api('prepare',{text:original})).text;
     if(canceled)return;
     $('transcript').value=processed;
     const durationMs=Math.round(performance.now()-started);
@@ -120,6 +120,7 @@ async function toggle(){
   if(!recording){
     if(!state.runtime)throw new Error('Prima esegui npm run setup per installare il runtime.');
     if(!state.models.find(m=>m.id===state.settings.selectedModel)?.installed)throw new Error('Installa un modello dalla sezione Modelli AI.');
+    speechOptions(state.models.find(m=>m.id===state.settings.selectedModel),state.settings.language);
     starting=true;displayRecording();
     try{recorder=new Recorder();await recorder.start($('microphone').value,v=>$('level').value=v,()=>{cancel();notice('Microfono scollegato. Registrazione annullata.');});recording=true;recordTimer=setTimeout(()=>toggle().catch(e=>notice(e.message)),120000);}
     finally{starting=false;displayRecording();}

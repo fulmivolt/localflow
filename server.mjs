@@ -3,15 +3,16 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join, resolve, extname, sep } from 'node:path';
-import { mkdirSync, existsSync, createReadStream } from 'node:fs';
+import { mkdirSync, createReadStream } from 'node:fs';
 import { readFile, stat, rm } from 'node:fs/promises';
 import { processText, extractOpenAI } from './lib/text.mjs';
 import { CATALOG, modelById, modelDir, installed, downloadModel, verifyModel } from './lib/models.mjs';
 import { PhoneService } from './lib/phone.mjs';
 import { localCertificate } from './lib/phone-tls.mjs';
+import { runtimeReady } from './lib/runtime.mjs';
 
 const ROOT = fileURLToPath(new URL('.',import.meta.url));
-const DEFAULTS = { language:'auto', shortcut:'Ctrl+Shift+Space', cleanup:true, fillerLevel:'balanced', historyEnabled:true, selectedModel:'whisper-tiny', processingProvider:'rules', openaiModel:'gpt-5-mini', anthropicModel:'claude-sonnet-4-5', theme:'dark', microphone:'' };
+const DEFAULTS = { language:'auto', shortcut:'Ctrl+Shift+Space', cleanup:true, fillerLevel:'balanced', historyEnabled:true, selectedModel:'whisper-tiny', selectedTextModel:'smollm2', processingProvider:'rules', openaiModel:'gpt-5-mini', anthropicModel:'claude-sonnet-4-5', theme:'dark', microphone:'' };
 const PROVIDERS = new Set(['rules','local','openai','anthropic']);
 const text = (v, max=100000) => { if (typeof v !== 'string' || v.length > max) throw new Error('Testo non valido o troppo lungo.'); return v; };
 const required = (v,max=1000) => { const s=text(v,max).trim(); if(!s)throw new Error('Compila tutti i campi richiesti.'); return s; };
@@ -38,7 +39,7 @@ export async function startServer({ dataDir=join(ROOT,'data'), port=4318, phoneO
   const phone=new PhoneService({dataDir,
     getModel:()=>{
       const model=modelById(settings().selectedModel);
-      if(!installed(dataDir,model)||!existsSync(join(ROOT,'vendor','transformers.min.js')))throw new Error('Installa runtime e Whisper sul PC prima di avviare l’accesso telefono.');
+      if(!installed(dataDir,model)||!runtimeReady(ROOT))throw new Error('Aggiorna il runtime con npm run setup e installa un modello vocale sul PC prima di avviare l’accesso telefono.');
       return model;
     },
     complete:(original,job)=>{
@@ -87,12 +88,14 @@ export async function startServer({ dataDir=join(ROOT,'data'), port=4318, phoneO
             res.writeHead(200,{'Content-Type':active.mime,'Cache-Control':'no-store','Content-Length':active.bytes.length});return res.end(active.bytes);
           }
           case '/api/phone/certificate':res.writeHead(200,{'Content-Type':'application/x-x509-ca-cert','Content-Disposition':'attachment; filename="LocalFlow-CA.crt"','Cache-Control':'no-store'});return res.end(phoneCA.ca);
-          case '/api/state': return send(200,{settings:settings(),history:db.prepare('SELECT * FROM history ORDER BY id DESC LIMIT 250').all(),dictionary:dictionary(),snippets:snippets(),models:listModels(),scratchpad:getKV('scratchpad',''),runtime:existsSync(join(ROOT,'vendor','transformers.min.js'))&&existsSync(join(ROOT,'vendor','ort-wasm-simd-threaded.jsep.wasm')),keys:{openai:keys.has('openai'),anthropic:keys.has('anthropic')}});
+          case '/api/state': return send(200,{settings:settings(),history:db.prepare('SELECT * FROM history ORDER BY id DESC LIMIT 250').all(),dictionary:dictionary(),snippets:snippets(),models:listModels(),scratchpad:getKV('scratchpad',''),runtime:runtimeReady(ROOT),keys:{openai:keys.has('openai'),anthropic:keys.has('anthropic')}});
           case '/api/settings': {
             const s=body.settings;
             if(!s || !PROVIDERS.has(s.processingProvider) || !['auto','it','en','de','fr','es'].includes(s.language) || !['disabled','light','balanced','aggressive'].includes(s.fillerLevel) || !['dark','light'].includes(s.theme))throw new Error('Impostazioni non valide.');
             if(modelById(s.selectedModel).category!=='speech')throw new Error('Seleziona un modello vocale.');
-            const saved={...DEFAULTS,language:s.language,processingProvider:s.processingProvider,fillerLevel:s.fillerLevel,theme:s.theme,selectedModel:s.selectedModel,cleanup:!!s.cleanup,historyEnabled:!!s.historyEnabled,openaiModel:required(s.openaiModel,200),anthropicModel:required(s.anthropicModel,200),microphone:text(s.microphone||'',1000)};
+            const selectedTextModel=s.selectedTextModel||settings().selectedTextModel;
+            if(modelById(selectedTextModel).category!=='text')throw new Error('Seleziona un modello per riassunti.');
+            const saved={...DEFAULTS,language:s.language,processingProvider:s.processingProvider,fillerLevel:s.fillerLevel,theme:s.theme,selectedModel:s.selectedModel,selectedTextModel,cleanup:!!s.cleanup,historyEnabled:!!s.historyEnabled,openaiModel:required(s.openaiModel,200),anthropicModel:required(s.anthropicModel,200),microphone:text(s.microphone||'',1000)};
             setKV('settings',saved);return send(200,{ok:true});
           }
           case '/api/key': {
@@ -160,11 +163,12 @@ export async function startServer({ dataDir=join(ROOT,'data'), port=4318, phoneO
       if(pathname.startsWith('/models/')){base=join(dataDir,'models');relative=pathname.slice(8);}
       const file=resolve(base,relative);
       if(!file.startsWith(resolve(base)+sep))return send(403,{error:'Percorso non consentito.'});
-      if(!['.html','.css','.js','.mjs','.wasm','.onnx','.json','.txt'].includes(extname(file)))return send(404,{error:'File non disponibile.'});
+      const modelData=pathname.startsWith('/models/')&&/\.onnx_data(?:_\d+)?$/.test(file);
+      if(!modelData&&!['.html','.css','.js','.mjs','.wasm','.onnx','.json','.txt','.jinja'].includes(extname(file)))return send(404,{error:'File non disponibile.'});
       const info=await stat(file);
       if(!info.isFile())return send(404,{error:'File non disponibile.'});
       const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.wasm':'application/wasm','.json':'application/json','.onnx':'application/octet-stream','.txt':'text/plain'};
-      res.setHeader('Content-Type',types[extname(file)]);
+      res.setHeader('Content-Type',modelData?'application/octet-stream':(types[extname(file)]||'text/plain'));
       res.setHeader('Cache-Control','no-store');
       if(extname(file)==='.html'){res.end((await readFile(file,'utf8')).replace('__TOKEN__',token));return;}
       res.setHeader('Content-Length',info.size);

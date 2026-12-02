@@ -1,5 +1,24 @@
 # Verifica della versione 0.2.0
 
+## Catalogo esteso e lingua originale — 2 dicembre 2026
+
+- Catalogo di 7 modelli vocali e 5 modelli di testo. Verificati sui repository pubblici i file richiesti, le revisioni fissate e le dimensioni dei download, inclusi gli shard esterni ONNX. Nessun peso nuovo scaricato durante questa estensione.
+- Runtime aggiornato con `npm run setup`: 13 artefatti browser JavaScript/WebAssembly, impronte SHA-256 verificate. Nessuna nuova dipendenza nativa. Il runtime precedente viene riconosciuto come da aggiornare; i modelli già installati sono riutilizzati.
+- **31 test automatici**, inclusi tutti i 23 precedenti: catalogo, selezione dei file e shard, lingua originale, rilevamento Whisper, selezione separata del modello di testo, migrazione delle impostazioni, runtime incompleto, endpoint statici e blocco mobile di Cohere senza lingua.
+- Chrome PC: cataloghi Trascrizione / Riassunti e riscrittura e selettore separato nelle impostazioni verificati attraverso interfaccia e screenshot. Il worker browser ha precaricato Whisper Base con il runtime nuovo: “Modello vocale pronto sul PC”. Accesso telefono lasciato spento; scheda e server di verifica chiusi al termine.
+- Inferenza reale WebAssembly con Whisper Base già installato, eseguita in un harness Node del bundle browser e servendo i modelli da loopback; richieste esterne del runtime bloccate. Campione inglese `jfk.wav` di [whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/master/samples): rilevamento `en` e trascrizione inglese. Campione italiano sintetico `000019.wav` di [committa/serena-synthetic-it-27h](https://huggingface.co/datasets/committa/serena-synthetic-it-27h): rilevamento `it`, risultato italiano «Il logopedista ha incoraggiato il paziente a svolgere esercizi vocali regolari per migliorare la propria voce.» Audio scaricato prima della prova soltanto in memoria; nessun campione o testo di prova aggiunto alla cronologia.
+- Il runtime Whisper 4.3.2 omette ancora il rilevamento automatico e usa inglese se non specificato. LocalFlow esegue quindi un passo decoder locale sui primi 30 secondi, sceglie il token lingua con punteggio più alto e passa esplicitamente la lingua con `task: transcribe`. Il test verifica selezione italiana, esclusione dei token non linguistici e rilascio dei tensori. Se il rilevamento non è disponibile, richiede la lingua invece di assumere inglese.
+
+**Limiti:** i nuovi pesi Parakeet, Orukeet, Cohere, Whisper Small/Turbo, Qwen e Gemma non sono stati tutti scaricati ed eseguiti. La verifica del catalogo e delle API non è una misura di qualità, memoria o velocità su questi modelli. Occorre provarli su hardware PC compatibile, in particolare quelli WebGPU. Le prove vocali nuove verificano il motore WASM e il ricampionamento; non sono prove di registrazione su telefoni fisici. Il rilevamento dei primi 30 secondi può sbagliare su silenzio, clip brevi o audio con più lingue: in questi casi selezionare esplicitamente la lingua.
+
+Prova manuale aggiuntiva: installare un modello per volta, selezionarlo nel relativo catalogo, trascrivere una frase italiana e una inglese, verificare un riassunto italiano nel Blocco note e ripetere con Internet disconnesso. Per Cohere verificare il blocco “Automatica” sia su desktop sia su telefono. Per i modelli WebGPU verificare anche il messaggio su PC/browser senza GPU compatibile.
+
+## Correzione apertura QR da app esterna
+
+Il filtro Fetch Metadata rifiutava anche la navigazione iniziale `GET /` con `Sec-Fetch-Site: cross-site`, compatibile con l'apertura da un lettore QR o link esterno. Il test di regressione riproduceva HTTP 403 prima della correzione. Ora la sola navigazione principale (`navigate` / `document`) può aprire la pagina pubblica, senza creare sessioni o consumare il QR. Host e sottorete sono sempre verificati; API, pairing POST, iframe e risorse richieste da origini esterne mantengono i controlli precedenti.
+
+Suite aggiornata: **23 test passati**. Sono coperti anche origine esterna/null sulla navigazione, pairing successivo same-origin e tentativi di estendere l'eccezione alle API. Questa verifica riproduce le intestazioni della richiesta; la nuova scansione sul telefono dell'utente resta da confermare. Per caricare la correzione occorre riavviare Node, ricaricare il desktop e generare un nuovo QR.
+
 ## Estensione PC host + telefono — 2 dicembre 2026
 
 Ambiente di verifica: Windows, Node.js 24.19.0, Chrome sul PC.
