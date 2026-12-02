@@ -7,6 +7,8 @@ import { mkdirSync, existsSync, createReadStream } from 'node:fs';
 import { readFile, stat, rm } from 'node:fs/promises';
 import { processText, extractOpenAI } from './lib/text.mjs';
 import { CATALOG, modelById, modelDir, installed, downloadModel, verifyModel } from './lib/models.mjs';
+import { PhoneService } from './lib/phone.mjs';
+import { localCertificate } from './lib/phone-tls.mjs';
 
 const ROOT = fileURLToPath(new URL('.',import.meta.url));
 const DEFAULTS = { language:'auto', shortcut:'Ctrl+Shift+Space', cleanup:true, fillerLevel:'balanced', historyEnabled:true, selectedModel:'whisper-tiny', processingProvider:'rules', openaiModel:'gpt-5-mini', anthropicModel:'claude-sonnet-4-5', theme:'dark', microphone:'' };
@@ -14,8 +16,9 @@ const PROVIDERS = new Set(['rules','local','openai','anthropic']);
 const text = (v, max=100000) => { if (typeof v !== 'string' || v.length > max) throw new Error('Testo non valido o troppo lungo.'); return v; };
 const required = (v,max=1000) => { const s=text(v,max).trim(); if(!s)throw new Error('Compila tutti i campi richiesti.'); return s; };
 
-export function startServer({ dataDir=join(ROOT,'data'), port=4318 }={}) {
+export async function startServer({ dataDir=join(ROOT,'data'), port=4318, phoneOptions={} }={}) {
   mkdirSync(dataDir,{recursive:true});
+  const phoneCA=await localCertificate(dataDir);
   const db=new DatabaseSync(join(dataDir,'localflow.sqlite'));
   db.exec(`PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY,value TEXT NOT NULL);
@@ -32,6 +35,18 @@ export function startServer({ dataDir=join(ROOT,'data'), port=4318 }={}) {
   const dictionary=()=>db.prepare('SELECT * FROM dictionary ORDER BY id').all();
   const snippets=()=>db.prepare('SELECT * FROM snippets ORDER BY id').all();
   const listModels=()=>CATALOG.map(m=>({...m,installed:installed(dataDir,m)}));
+  const phone=new PhoneService({dataDir,
+    getModel:()=>{
+      const model=modelById(settings().selectedModel);
+      if(!installed(dataDir,model)||!existsSync(join(ROOT,'vendor','transformers.min.js')))throw new Error('Installa runtime e Whisper sul PC prima di avviare l’accesso telefono.');
+      return model;
+    },
+    complete:(original,job)=>{
+      // Phone text can never enter /api/cloud, regardless of the desktop provider.
+      const s=settings(), processed=processText(original,s,dictionary(),snippets());
+      if(s.historyEnabled)db.prepare('INSERT INTO history(original,processed,model,language,durationMs,createdAt) VALUES(?,?,?,?,?,?)').run(original,processed,job.model.name,job.language,Math.round(job.duration*1000),new Date().toISOString());
+      return processed;
+    },...phoneOptions});
   let origin;
   const server=http.createServer(async(req,res)=>{
     const send=(code,value)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
@@ -47,7 +62,7 @@ export function startServer({ dataDir=join(ROOT,'data'), port=4318 }={}) {
       res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
       if(url.pathname.startsWith('/api/')) {
         if(req.headers['x-localflow-token']!==token) return send(403,{error:'Sessione non valida. Ricarica la pagina.'});
-        const allowedGet=['/api/state','/api/download'];
+        const allowedGet=['/api/state','/api/download','/api/phone/state','/api/phone/certificate','/api/phone/audio'];
         if(req.method==='GET' && !allowedGet.includes(url.pathname))return send(405,{error:'Metodo non consentito.'});
         let body={};
         if(req.method==='POST') {
@@ -57,6 +72,21 @@ export function startServer({ dataDir=join(ROOT,'data'), port=4318 }={}) {
           body=JSON.parse(Buffer.concat(chunks).toString());
         } else if(req.method!=='GET')return send(405,{error:'Metodo non consentito.'});
         switch(url.pathname) {
+          case '/api/phone/state':return send(200,phone.state());
+          case '/api/phone/start':return send(200,await phone.start(body.address));
+          case '/api/phone/stop':await phone.stop();return send(200,phone.state());
+          case '/api/phone/qr':return send(200,await phone.newPairing());
+          case '/api/phone/disconnect':phone.disconnect(body.id);return send(200,phone.state());
+          case '/api/phone/heartbeat':return send(200,phone.heartbeat(body.host));
+          case '/api/phone/claim':return send(200,{job:phone.claim(body.host)});
+          case '/api/phone/validated':phone.validated(body.id,body.host,body.duration);return send(200,{ok:true});
+          case '/api/phone/result':phone.finish(body.id,body.host,body.text,body.error);return send(200,{ok:true});
+          case '/api/phone/audio': {
+            const active=phone.activeJob(url.searchParams.get('id'),url.searchParams.get('host'));
+            if(!active.bytes)throw new Error('Audio non più disponibile.');
+            res.writeHead(200,{'Content-Type':active.mime,'Cache-Control':'no-store','Content-Length':active.bytes.length});return res.end(active.bytes);
+          }
+          case '/api/phone/certificate':res.writeHead(200,{'Content-Type':'application/x-x509-ca-cert','Content-Disposition':'attachment; filename="LocalFlow-CA.crt"','Cache-Control':'no-store'});return res.end(phoneCA.ca);
           case '/api/state': return send(200,{settings:settings(),history:db.prepare('SELECT * FROM history ORDER BY id DESC LIMIT 250').all(),dictionary:dictionary(),snippets:snippets(),models:listModels(),scratchpad:getKV('scratchpad',''),runtime:existsSync(join(ROOT,'vendor','transformers.min.js'))&&existsSync(join(ROOT,'vendor','ort-wasm-simd-threaded.jsep.wasm')),keys:{openai:keys.has('openai'),anthropic:keys.has('anthropic')}});
           case '/api/settings': {
             const s=body.settings;
@@ -142,10 +172,10 @@ export function startServer({ dataDir=join(ROOT,'data'), port=4318 }={}) {
       createReadStream(file).on('error',()=>res.destroy()).pipe(res);
     } catch(e){if(!res.headersSent)send(e.code==='ENOENT'?404:400,{error:e.code==='ENOENT'?'File non installato.':e.message});else res.destroy();}
   });
-  server.on('close',()=>{controller?.abort();keys.clear();db.close();});
+  server.on('close',()=>{controller?.abort();keys.clear();void phone.close();db.close();});
   return new Promise((resolvePromise,reject)=>{
     server.once('error',reject);
-    server.listen(port,'127.0.0.1',()=>{origin=`http://127.0.0.1:${server.address().port}`;resolvePromise({server,origin,token});});
+    server.listen(port,'127.0.0.1',()=>{origin=`http://127.0.0.1:${server.address().port}`;resolvePromise({server,origin,token,phone});});
   });
 }
 

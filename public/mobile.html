@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="it">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark light"><title>LocalFlow · Telefono</title><link rel="stylesheet" href="/mobile.css"></head>
+<body><main>
+<header><a class="brand" href="/">◉ LocalFlow</a><label class="ui-language">Lingua / Language<select id="ui-language"><option value="it">Italiano</option><option value="en">English</option></select></label></header>
+<p class="eyebrow" data-i18n="local">Elaborazione locale sul tuo computer</p>
+<h1 id="computer">Collega il tuo PC</h1>
+<p id="connection" role="status" aria-live="polite"></p>
+<section id="pairing" class="card" hidden><h2 data-i18n="pairTitle">Associa questo telefono</h2><p data-i18n="pairDescription">Il codice vale 5 minuti e si può usare una sola volta.</p><label for="device-name" data-i18n="deviceName">Nome del telefono</label><input id="device-name" maxlength="80" autocomplete="off" placeholder="Il mio telefono"><button id="pair" class="primary" data-i18n="pair">Associa</button></section>
+<section id="dictation" class="card" hidden>
+<label for="language" data-i18n="spokenLanguage">Lingua della registrazione</label><select id="language"><option value="auto" data-i18n="automatic">Automatica</option><option value="it">Italiano</option><option value="en">English</option></select>
+<button id="record" class="record" data-i18n="record">Registra</button>
+<meter id="level" min="0" max="1" value="0" aria-label="Microphone level"></meter><output id="duration">00:00</output>
+<p id="status" role="status" aria-live="polite" data-i18n="ready">Pronto quando vuoi</p>
+<button id="cancel" hidden data-i18n="cancel">Annulla</button>
+<p class="limits" data-i18n="limits">Massimo 50 minuti · 30 MB. Tieni aperta questa pagina durante la registrazione.</p>
+<label class="file-button"><span data-i18n="upload">Carica audio</span><input id="audio-file" type="file" accept="audio/webm,audio/mp4,audio/x-m4a,audio/ogg,audio/mpeg,audio/wav,.m4a,.mp3,.wav,.ogg,.webm"></label>
+<p id="microphone-help" class="hint" hidden data-i18n="microphoneHelp">Microfono non disponibile: verifica HTTPS, fiducia nel certificato e permesso microfono, oppure carica un file audio.</p>
+</section>
+<section id="result" class="card" hidden><label for="transcript" data-i18n="transcript">La tua trascrizione</label><textarea id="transcript" rows="8"></textarea><div class="actions"><button id="copy" data-i18n="copy">Copia</button><button id="share" data-i18n="share">Condividi</button><button id="new" data-i18n="new">Nuova registrazione</button></div></section>
+<footer><p data-i18n="privacy">I modelli AI restano sul PC. Solo audio attraverso la Wi-Fi locale: nessun cloud, account, costo o download di modelli sul telefono.</p><p data-i18n="pcRequired">Il PC deve restare acceso con LocalFlow aperto nel browser.</p></footer>
+</main><script type="module" src="/mobile.js"></script></body></html>

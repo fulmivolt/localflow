@@ -1,6 +1,11 @@
 data/
 vendor/
 node_modules/
+.npm-cache/
+*.pem
+*.key
+*.crt
+*.cer
 *.log
 .env*
 !example.env

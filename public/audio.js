@@ -9,6 +9,18 @@ export function resample(input, from, to=16000){
   }
   return output;
 }
+// Shared PC decoding path. The mobile client never imports this module or an AI runtime.
+export async function decodeAudio(bytes, maxDuration=120){
+  const context=new AudioContext();
+  try{
+    const decoded=await context.decodeAudioData(bytes);
+    if(!Number.isFinite(decoded.duration)||decoded.duration<0.5||decoded.duration>maxDuration)throw new Error(`Durata audio non valida (massimo ${maxDuration/60} minuti).`);
+    if(decoded.numberOfChannels>2)throw new Error('Usa audio mono o stereo.');
+    const mono=decoded.getChannelData(0);
+    if(decoded.numberOfChannels===2){const other=decoded.getChannelData(1);for(let i=0;i<mono.length;i++)mono[i]=(mono[i]+other[i])/2;}
+    return {audio:resample(mono,decoded.sampleRate),duration:decoded.duration};
+  }finally{await context.close();}
+}
 export class Recorder {
   chunks=[];length=0;peak=0;
   async start(device,level,onEnded){

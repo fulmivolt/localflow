@@ -1,9 +1,10 @@
-import { Recorder, resample } from './audio.js';
+import { Recorder, decodeAudio } from './audio.js';
+import { setupPhone } from './phone-desktop.js';
 const $=id=>document.getElementById(id);
 const token=document.querySelector('meta[name="localflow-token"]').content;
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state, recorder, worker, inferenceReject, working=false, recording=false, starting=false, canceled=false, recordTimer, downloadTimer, undoText='', noteLoaded=false;
-const names={home:'Dettatura',history:'Cronologia',scratch:'Blocco note',snippets:'Snippet',dictionary:'Dizionario',models:'Modelli AI',settings:'Impostazioni'};
+const names={home:'Dettatura',history:'Cronologia',scratch:'Blocco note',snippets:'Snippet',dictionary:'Dizionario',models:'Modelli AI',settings:'Impostazioni',phone:'Telefono'};
 const providers={rules:'Regole locali',local:'SmolLM2 sul dispositivo',openai:'OpenAI · cloud',anthropic:'Claude · cloud'};
 function notice(message,success=false){$('notice').textContent=message;$('notice').hidden=!message;$('notice').className=success?'success':'';}
 async function api(route,body){const response=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:{'X-LocalFlow-Token':token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw new Error(data.error||'Operazione fallita.');return data;}
@@ -167,9 +168,9 @@ action('cancel-download',()=>api('model/cancel',{}));
 action('audio-file',async e=>{
   if(working||recording)throw new Error('Termina prima la registrazione.');const file=e.target.files[0];if(!file)return;
   if(file.size>30_000_000)throw new Error('Audio troppo grande (massimo 30 MB).');
-  const context=new AudioContext();
-  try{const decoded=await context.decodeAudioData(await file.arrayBuffer());if(decoded.duration>120)throw new Error('Audio troppo lungo (massimo 2 minuti).');await transcribe(resample(decoded.getChannelData(0),decoded.sampleRate));}
-  finally{await context.close();e.target.value='';}
+  try{const {audio}=await decodeAudio(await file.arrayBuffer());await transcribe(audio);}
+  finally{e.target.value='';}
 },'change');
 window.addEventListener('beforeunload',e=>{if(recording||working||$('note-status').textContent==='Modifiche non salvate'){e.preventDefault();e.returnValue='';}});
 try{await refresh();await microphones();navigator.mediaDevices.addEventListener('devicechange',()=>microphones().catch(e=>notice(e.message)));await pollDownload();}catch(e){notice(e.message);}
+setupPhone({api,token,notice,refresh});

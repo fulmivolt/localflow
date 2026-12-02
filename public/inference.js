@@ -21,6 +21,7 @@ self.onmessage=async({data})=>{
       pipe=await transformer.pipeline(data.model.task,data.model.repo,{device:'wasm',dtype:data.model.dtype});
       current=data.model.id;
     }
+    if(data.preload){self.postMessage({type:'result',text:''});return;}
     self.postMessage({type:'status',message:data.model.category==='speech'?'Trascrizione sul dispositivo…':'Elaborazione locale…'});
     let text;
     if(data.model.category==='speech'){
